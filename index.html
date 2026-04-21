@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Banana Clicker</title>
+
+<style>
+body{
+font-family: Arial;
+text-align:center;
+background:#fff7a8;
+margin:0;
+overflow:hidden;
+}
+
+/* фон */
+body::before{
+content:"";
+position:fixed;
+inset:0;
+background-image:repeating-linear-gradient(
+45deg,
+#ffe600,
+#ffe600 40px,
+#fff3a0 40px,
+#fff3a0 80px
+);
+opacity:0.2;
+z-index:-1;
+}
+
+/* скрыто до старта */
+#banana,#counter,#record,#langBtn,#musicBtn{
+display:none;
+}
+
+#banana{
+font-size:70px;
+padding:20px;
+border:none;
+background:yellow;
+border-radius:20px;
+cursor:pointer;
+margin-top:10px;
+}
+
+#counter,#record,#player{
+font-size:24px;
+margin-top:10px;
+}
+
+/* +1 */
+.plus{
+position:absolute;
+font-size:20px;
+color:red;
+animation:pop 1s forwards;
+pointer-events:none;
+}
+
+@keyframes pop{
+0%{opacity:1; transform:translateY(0);}
+100%{opacity:0; transform:translateY(-60px);}
+}
+
+/* модалки */
+.modal{
+display:none;
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+}
+
+.box{
+background:white;
+width:340px;
+margin:120px auto;
+padding:20px;
+border-radius:12px;
+}
+
+/* капча */
+.grid{
+display:grid;
+grid-template-columns:repeat(3,80px);
+gap:10px;
+justify-content:center;
+margin:15px;
+}
+
+.item{
+font-size:45px;
+background:#eee;
+border-radius:10px;
+padding:10px;
+cursor:pointer;
+user-select:none;
+}
+
+.item.selected{
+background:yellow;
+transform:scale(1.1);
+}
+
+/* кнопки */
+button{
+padding:10px;
+margin:5px;
+cursor:pointer;
+}
+
+/* язык */
+#langBtn{
+position:fixed;
+bottom:20px;
+right:20px;
+padding:10px 14px;
+border:none;
+border-radius:12px;
+cursor:pointer;
+font-weight:bold;
+background:#222;
+color:white;
+}
+
+/* музыка */
+#musicBtn{
+position:fixed;
+bottom:20px;
+left:20px;
+padding:10px 14px;
+border:none;
+border-radius:8px;
+cursor:pointer;
+font-weight:bold;
+background:#222;
+color:white;
+font-size:18px;
+}
+
+/* мобилка */
+@media (max-width:600px){
+#banana{font-size:100px;padding:30px;}
+.box{width:90%;margin-top:80px;}
+button{font-size:18px;padding:14px;}
+#counter,#record,#player{font-size:28px;}
+}
+
+</style>
+</head>
+
+<body>
+
+<h1 id="title">Banana Clicker</h1>
+
+<!-- START -->
+<div class="modal" id="startModal" style="display:block;">
+<div class="box">
+
+<div style="font-weight:bold;">
+Banana Clicker<br>
+Банановый кликер
+</div>
+
+<h2 id="welcome">Welcome</h2>
+
+<p id="nameText">Enter your name:</p>
+<input id="nameInput" placeholder="Name">
+
+<br><br>
+
+<p id="langText">Language:</p>
+
+<button onclick="setLang('ru')">🇷🇺 Русский</button>
+<button onclick="setLang('en')">🇬🇧 English</button>
+
+<br><br>
+
+<button onclick="startGame()" id="continueBtn">Continue</button>
+
+</div>
+</div>
+
+<!-- GAME -->
+<button id="banana">🍌</button>
+
+<div id="counter">Clicks: <span id="count">0</span></div>
+<div id="record">Record: <span id="best">0</span></div>
+<div id="player"></div>
+
+<button id="langBtn" onclick="toggleLang()">RUS</button>
+<button id="musicBtn" onclick="toggleMusic()">🔊</button>
+
+<!-- CAPTCHA -->
+<div class="modal" id="captcha">
+<div class="box">
+
+<h2>reBANAN</h2>
+<p id="captext">Click all apples</p>
+
+<div class="grid">
+<div class="item">🌴</div><div class="item">🍌</div><div class="item">🌴</div>
+<div class="item">🍌</div><div class="item">🌴</div><div class="item">🍌</div>
+<div class="item">🌴</div><div class="item">🍌</div><div class="item">🌴</div>
+</div>
+
+<button onclick="check()" id="checkBtn">Check</button>
+
+</div>
+</div>
+
+<!-- RESET -->
+<div class="modal" id="reset">
+<div class="box">
+
+<p id="resetText">Reset counter? Record stays.</p>
+
+<button onclick="resetGame()" id="yes1">Yes</button>
+<button onclick="resetGame()" id="yes2">Yes</button>
+
+</div>
+</div>
+
+<script>
+
+let clicks=0
+let record=parseInt(localStorage.getItem("bananaRecord")||0)
+let lang="ru"
+let started=false
+let attempts=0
+let lastClick=0
+let audioCtx
+let musicOn=false
+let musicLoop
+let playerName=""
+
+document.getElementById("best").innerText=record
+
+// ===== START =====
+function startGame(){
+started=true
+playerName=document.getElementById("nameInput").value || "Player"
+
+document.getElementById("startModal").style.display="none"
+
+document.getElementById("banana").style.display="inline-block"
+document.getElementById("counter").style.display="block"
+document.getElementById("record").style.display="block"
+document.getElementById("langBtn").style.display="block"
+document.getElementById("musicBtn").style.display="block"
+
+captchaLoop()
+updateUI()
+}
+
+// ===== LANG ORDER RU → EN → BAN =====
+function toggleLang(){
+if(lang==="ru") lang="en"
+else if(lang==="en") lang="ban"
+else lang="ru"
+updateUI()
+}
+
+// ===== MUSIC =====
+function toggleMusic(){
+
+musicOn=!musicOn
+
+if(!audioCtx)
+audioCtx=new (window.AudioContext||window.webkitAudioContext)()
+
+if(musicOn){
+document.getElementById("musicBtn").innerText="🔇"
+
+musicLoop=setInterval(()=>{
+let o=audioCtx.createOscillator()
+let g=audioCtx.createGain()
+
+o.type="sine"
+o.frequency.value=220
+g.gain.value=0.03
+
+o.connect(g)
+g.connect(audioCtx.destination)
+
+o.start()
+o.stop(audioCtx.currentTime+0.8)
+},2000)
+
+}else{
+document.getElementById("musicBtn").innerText="🔊"
+clearInterval(musicLoop)
+}
+
+}
+
+// ===== CLICK SOUND =====
+function clickSound(){
+if(!audioCtx) return
+
+let o=audioCtx.createOscillator()
+let g=audioCtx.createGain()
+
+o.type="square"
+o.frequency.value=1200
+
+g.gain.value=0.06
+
+o.connect(g)
+g.connect(audioCtx.destination)
+
+o.start()
+o.stop(audioCtx.currentTime+0.05)
+}
+
+// ===== ERROR SOUND =====
+function errorSound(){
+if(!audioCtx) return
+
+let o=audioCtx.createOscillator()
+let g=audioCtx.createGain()
+
+o.type="sawtooth"
+o.frequency.value=180
+
+g.gain.value=0.08
+
+o.connect(g)
+g.connect(audioCtx.destination)
+
+o.start()
+o.stop(audioCtx.currentTime+0.2)
+}
+
+// ===== CAPTCHA LOOP =====
+function captchaLoop(){
+
+setTimeout(()=>{
+document.getElementById("captcha").style.display="block"
+errorSound()
+},60000)
+
+setInterval(()=>{
+if(started){
+document.getElementById("captcha").style.display="block"
+errorSound()
+}
+},60000)
+
+}
+
+// ===== CLICK =====
+document.getElementById("banana").onclick=function(e){
+
+if(!started) return
+
+clickSound()
+
+let now=Date.now()
+if(now-lastClick<30) return
+lastClick=now
+
+clicks++
+sync()
+
+if(clicks>record){
+record=clicks
+localStorage.setItem("bananaRecord",record)
+sync()
+}
+
+let plus=document.createElement("div")
+plus.className="plus"
+plus.innerText="+1 🍌"
+plus.style.left=e.pageX+"px"
+plus.style.top=e.pageY+"px"
+document.body.appendChild(plus)
+setTimeout(()=>plus.remove(),800)
+}
+
+// ===== SYNC FIX =====
+function sync(){
+document.getElementById("count").innerText=clicks
+document.getElementById("best").innerText=record
+}
+
+// ===== UI =====
+function updateUI(){
+
+if(lang==="ru"){
+document.getElementById("title").innerText="🍌 Банановый кликер"
+document.getElementById("captext").innerText="Нажмите все яблоки"
+document.getElementById("resetText").innerText="Сбросить? Рекорд останется."
+document.getElementById("checkBtn").innerText="Проверить"
+document.getElementById("yes1").innerText="Да"
+document.getElementById("yes2").innerText="Да"
+document.getElementById("langBtn").innerText="RUS"
+}
+
+if(lang==="en"){
+document.getElementById("title").innerText="🍌 Banana Clicker"
+document.getElementById("captext").innerText="Click all apples"
+document.getElementById("resetText").innerText="Reset? Record stays."
+document.getElementById("checkBtn").innerText="Check"
+document.getElementById("yes1").innerText="Yes"
+document.getElementById("yes2").innerText="Yes"
+document.getElementById("langBtn").innerText="ENG"
+}
+
+if(lang==="ban"){
+document.getElementById("title").innerText="🍌🍌🍌"
+document.getElementById("captext").innerText="🍌🍌🍌🍌🍌"
+document.getElementById("resetText").innerText="Banana God is watching you / Банановый бог"
+document.getElementById("checkBtn").innerText="🍌"
+document.getElementById("yes1").innerText="🍌"
+document.getElementById("yes2").innerText="🍌"
+document.getElementById("langBtn").innerText="BAN"
+}
+
+sync()
+}
+
+// ===== CAPTCHA =====
+document.querySelectorAll(".item").forEach(el=>{
+el.onclick=()=>el.classList.toggle("selected")
+})
+
+function check(){
+attempts++
+if(attempts>=3){
+document.getElementById("captcha").style.display="none"
+document.getElementById("reset").style.display="block"
+attempts=0
+}
+}
+
+// ===== RESET =====
+function resetGame(){
+clicks=0
+sync()
+document.getElementById("reset").style.display="none"
+}
+
+</script>
+
+</body>
+</html>
